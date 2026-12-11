@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <!-- iPhone Safari çentik (notch) ve alt çubuk uyumu + zoom engelleme -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    
+    <!-- iOS Ana Ekrana Eklendiğinde Tam Ekran Uygulama Görünümü -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Rutinim">
+    <meta name="theme-color" content="#F2F2F7" id="theme-color-meta">
+
+    <title>Rutinim — Akıllı Günlük & Yıllık Planlayıcı</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['-apple-system', 'BlinkMacSystemFont', 'SF Pro Display', 'Inter', 'Segoe UI', 'Roboto', 'sans-serif'],
+                    },
+                    colors: {
+                        ios: {
+                            bg: '#F2F2F7',
+                            card: '#FFFFFF',
+                            darkBg: '#000000',
+                            darkCard: '#1C1C1E',
+                            darkElevated: '#2C2C2E',
+                            blue: '#007AFF',
+                            green: '#34C759',
+                            orange: '#FF9500',
+                            red: '#FF3B30',
+                            purple: '#AF52DE',
+                            gray: '#8E8E93'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Google Fonts: Inter fallback -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        /* iOS Safe Area ve Safari Optimizasyonları */
+        :root {
+            --sat: env(safe-area-inset-top);
+            --sab: env(safe-area-inset-bottom);
+        }
+
+        body {
+            -webkit-tap-highlight-color: transparent;
+            -webkit-touch-callout: none;
+            padding-top: var(--sat);
+            padding-bottom: calc(var(--sab) + 90px);
+            overscroll-behavior-y: none;
+        }
+
+        /* Safari Input Zoom Engelleme (Min 16px kuralı) */
+        input, select, textarea {
+            font-size: 16px !important;
+        }
+
+        /* Yatay kaydırma çubuklarını gizle ama kaydırmaya izin ver */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Özel iOS Checkbox Animasyonu */
+        .ios-checkbox {
+            transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .ios-checkbox:active {
+            transform: scale(0.88);
+        }
+
+        /* Bottom Sheet Animasyonu */
+        .sheet-backdrop {
+            transition: opacity 0.25s ease;
+        }
+        .sheet-panel {
+            transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+            padding-bottom: calc(var(--sab) + 20px);
+        }
+
+        /* Tamamlanan görev metin geçişi */
+        .task-text {
+            transition: color 0.2s ease, opacity 0.2s ease;
+        }
+    </style>
+</head>
+<body class="bg-ios-bg dark:bg-ios-darkBg text-slate-900 dark:text-white transition-colors duration-200 select-none antialiased">
+
+    <!-- ÜST BAR (Glassmorphism Header) -->
+    <header class="sticky top-0 z-30 backdrop-blur-xl bg-ios-bg/85 dark:bg-ios-darkBg/85 border-b border-black/5 dark:border-white/10 px-4 pt-3 pb-3">
+        <div class="max-w-xl mx-auto">
+            <div class="flex items-center justify-between mb-3">
+                <div>
+                    <p id="header-subtitle" class="text-xs font-semibold uppercase tracking-wider text-ios-gray">BUGÜN</p>
+                    <h1 id="header-title" class="text-2xl font-bold tracking-tight">Rutinim</h1>
+                </div>
+                <div class="flex items-center gap-2">
+                    <!-- Bugüne Dön Butonu -->
+                    <button onclick="goToToday()" id="today-btn" class="hidden px-3 py-1.5 text-xs font-semibold rounded-full bg-ios-blue/10 text-ios-blue active:scale-95 transition">
+                        Bugün
+                    </button>
+                    <!-- Tema Değiştirici -->
+                    <button onclick="toggleTheme()" aria-label="Tema Değiştir" class="w-9 h-9 rounded-full bg-white dark:bg-ios-darkCard shadow-sm border border-black/5 dark:border-white/10 flex items-center justify-center active:scale-90 transition">
+                        <span id="theme-icon" class="text-base">🌙</span>
+                    </button>
+                    <!-- Yedekleme & Ayarlar Butonu -->
+                    <button onclick="openBackupModal()" aria-label="Yedekleme ve Ayarlar" class="w-9 h-9 rounded-full bg-white dark:bg-ios-darkCard shadow-sm border border-black/5 dark:border-white/10 flex items-center justify-center active:scale-90 transition">
+                        <svg class="w-5 h-5 text-ios-blue" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ZAMAN GÖRÜNÜM SEKMELERİ (iOS Segmented Control) -->
+            <div class="grid grid-cols-4 p-1 rounded-xl bg-black/5 dark:bg-white/10 text-xs font-semibold">
+                <button onclick="setViewMode('day')" id="tab-day" class="py-1.5 rounded-lg transition-all duration-200 bg-white dark:bg-ios-darkElevated shadow-sm text-slate-900 dark:text-white">
+                    Günlük
+                </button>
+                <button onclick="setViewMode('week')" id="tab-week" class="py-1.5 rounded-lg transition-all duration-200 text-ios-gray">
+                    Haftalık
+                </button>
+                <button onclick="setViewMode('month')" id="tab-month" class="py-1.5 rounded-lg transition-all duration-200 text-ios-gray">
+                    Aylık
+                </button>
+                <button onclick="setViewMode('year')" id="tab-year" class="py-1.5 rounded-lg transition-all duration-200 text-ios-gray">
+                    1 Yıllık
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ANA İÇERİK ALANI -->
+    <main class="max-w-xl mx-auto px-4 pt-4 space-y-4">
+
+        <!-- TARİH / GÜN SEÇİCİ ŞERİDİ -->
+        <section id="navigator-container" class="bg-white dark:bg-ios-darkCard rounded-2xl p-3 shadow-sm border border-black/5 dark:border-white/5">
+            <!-- Üst Ay / Hafta Navigasyonu -->
+            <div class="flex items-center justify-between mb-3 px-1">
+                <button onclick="shiftPeriod(-1)" class="w-8 h-8 rounded-full hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center active:scale-90 transition">
+                    <svg class="w-5 h-5 text-ios-blue" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                </button>
+                <span id="period-label" class="text-sm font-bold text-slate-800 dark:text-slate-100">Aralık 2026</span>
+                <button onclick="shiftPeriod(1)" class="w-8 h-8 rounded-full hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center active:scale-90 transition">
+                    <svg class="w-5 h-5 text-ios-blue" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                </button>
+            </div>
+
+            <!-- 7 Günlük Şerit (Pzt - Paz) -->
+            <div id="week-strip" class="grid grid-cols-7 gap-1 text-center">
+                <!-- JS ile doldurulacak -->
+            </div>
+        </section>
+
+        <!-- İLERLEME KARTI (Progress Bar) -->
+        <section class="bg-white dark:bg-ios-darkCard rounded-2xl p-4 shadow-sm border border-black/5 dark:border-white/5">
+            <div class="flex items-center justify-between mb-2">
+                <div>
+                    <span id="progress-title" class="text-sm font-semibold">Günlük İlerleme</span>
+                    <p id="progress-count" class="text-xs text-ios-gray mt-0.5">0 / 0 görev tamamlandı</p>
+                </div>
+                <span id="progress-percent" class="text-lg font-bold text-ios-blue">%0</span>
+            </div>
+            <div class="w-full h-2.5 bg-black/5 dark:bg-white/10 rounded-full overflow-hidden">
+                <div id="progress-bar" class="h-full bg-ios-blue rounded-full transition-all duration-500 ease-out" style="width: 0%"></div>
+            </div>
+        </section>
+
+        <!-- DİNAMİK İÇERİK LİSTESİ (Günlük / Haftalık / Aylık / Yıllık Görünüm) -->
+        <section id="content-area" class="space-y-3">
+            <!-- JS ile dinamik olarak oluşturulur -->
+        </section>
+
+    </main>
+
+    <!-- ALT SABİT HIZLI EKLEME BUTONU (Başparmak Erişimi) -->
+    <div class="fixed bottom-0 inset-x-0 z-30 pointer-events-none px-4" style="padding-bottom: calc(var(--sab) + 14px);">
+        <div class="max-w-xl mx-auto flex justify-end">
+            <button onclick="openAddModal()" class="pointer-events-auto flex items-center gap-2 bg-ios-blue hover:bg-blue-600 active:scale-95 text-white font-semibold px-5 py-3.5 rounded-full shadow-lg shadow-ios-blue/30 transition-all">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                </svg>
+                <span>Yeni Madde Ekle</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 1: YENİ MADDE EKLEME VE "HEPSİNE EKLENSİN Mİ?" BOTTOM SHEET     -->
+    <!-- ===================================================================== -->
+    <div id="add-modal" class="fixed inset-0 z-50 hidden">
+        <!-- Arka Plan Karartma -->
+        <div onclick="closeAddModal()" class="sheet-backdrop fixed inset-0 bg-black/40 backdrop-blur-xs opacity-0"></div>
+        
+        <!-- Alt Çekmece Paneli -->
+        <div id="add-sheet" class="sheet-panel fixed inset-x-0 bottom-0 max-w-xl mx-auto bg-white dark:bg-ios-darkCard rounded-t-3xl p-5 shadow-2xl transform translate-y-full">
+            <!-- Tutamaç Çizgisi -->
+            <div class="w-10 h-1.5 bg-gray-300 dark:bg-gray-600 rounded-full mx-auto mb-4"></div>
+
+            <div class="flex items-center justify-between mb-4">
+                <h2 id="modal-title" class="text-lg font-bold">Yeni Madde Ekle</h2>
+                <button onclick="closeAddModal()" class="text-sm font-semibold text-ios-gray px-2 py-1">Vazgeç</button>
+            </div>
+
+            <!-- Görev Metni Input -->
+            <div class="mb-4">
+                <input type="text" id="task-input" placeholder="Örn: 2 litre su iç, 30 dk kitap oku..." 
+                       class="w-full px-4 py-3.5 rounded-2xl bg-ios-bg dark:bg-ios-darkElevated text-slate-900 dark:text-white placeholder-ios-gray focus:outline-none focus:ring-2 focus:ring-ios-blue">
+            </div>
+
+            <!-- Kategori / Renk Etiketi Seçimi -->
+            <div class="mb-5">
+                <label class="block text-xs font-semibold text-ios-gray uppercase tracking-wider mb-2">Etiket / Öncelik</label>
+                <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1" id="category-selector">
+                    <button type="button" onclick="selectCategory('genel')" data-cat="genel" class="cat-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-ios-blue text-white flex items-center gap-1.5 shrink-0">
+                        <span class="w-2 h-2 rounded-full bg-white"></span> Genel
+                    </button>
+                    <button type="button" onclick="selectCategory('onemli')" data-cat="onemli" class="cat-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-ios-bg dark:bg-ios-darkElevated text-slate-700 dark:text-slate-300 flex items-center gap-1.5 shrink-0">
+                        <span class="w-2 h-2 rounded-full bg-ios-red"></span> Önemli
+                    </button>
+                    <button type="button" onclick="selectCategory('saglik')" data-cat="saglik" class="cat-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-ios-bg dark:bg-ios-darkElevated text-slate-700 dark:text-slate-300 flex items-center gap-1.5 shrink-0">
+                        <span class="w-2 h-2 rounded-full bg-ios-green"></span> Sağlık & Spor
+                    </button>
+                    <button type="button" onclick="selectCategory('is')" data-cat="is" class="cat-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-ios-bg dark:bg-ios-darkElevated text-slate-700 dark:text-slate-300 flex items-center gap-1.5 shrink-0">
+                        <span class="w-2 h-2 rounded-full bg-ios-orange"></span> İş & Okul
+                    </button>
+                </div>
+            </div>
+
+            <!-- AKILLI SORU: "HEPSİNE EKLENSİN Mİ?" KAPSAM SEÇİMİ -->
+            <div id="recurrence-section" class="mb-5">
+                <div class="flex items-center justify-between mb-2">
+                    <label class="text-xs font-bold text-ios-blue uppercase tracking-wider">Hepsine Eklensin mi? (Tekrarlama)</label>
+                    <span class="text-[11px] text-ios-gray">Dokunarak seçin</span>
+                </div>
+
+                <div class="space-y-2" id="scope-options">
+                    <!-- Seçenek 1: Sadece Seçili Gün -->
+                    <button type="button" onclick="selectScope('single')" data-scope="single" class="scope-btn w-full flex items-center justify-between p-3 rounded-2xl border-2 border-ios-blue bg-ios-blue/5 text-left transition">
+                        <div>
+                            <div id="scope-single-title" class="text-sm font-semibold">Sadece Seçili Güne Ekle</div>
+                            <div class="text-xs text-ios-gray">Tek seferlik görev olarak kaydedilir</div>
+                        </div>
+                        <span class="scope-check text-ios-blue font-bold text-lg">✓</span>
+                    </button>
+
+                    <!-- Seçenek 2: Haftanın Tüm Günlerine (Pzt - Paz) -->
+                    <button type="button" onclick="selectScope('week')" data-scope="week" class="scope-btn w-full flex items-center justify-between p-3 rounded-2xl border border-black/10 dark:border-white/10 bg-ios-bg/50 dark:bg-ios-darkElevated/50 text-left transition">
+                        <div>
+                            <div class="text-sm font-semibold">Haftanın Tüm Günlerine Ekle</div>
+                            <div class="text-xs text-ios-gray">Bu haftanın 7 gününe (Pzt - Paz) kopyalanır</div>
+                        </div>
+                        <span class="scope-check text-ios-blue font-bold text-lg hidden">✓</span>
+                    </button>
+
+                    <!-- Seçenek 3: Tüm Ay Boyunca -->
+                    <button type="button" onclick="selectScope('month')" data-scope="month" class="scope-btn w-full flex items-center justify-between p-3 rounded-2xl border border-black/10 dark:border-white/10 bg-ios-bg/50 dark:bg-ios-darkElevated/50 text-left transition">
+                        <div>
+                            <div id="scope-month-title" class="text-sm font-semibold">Tüm Ay Boyunca Ekle</div>
+                            <div class="text-xs text-ios-gray">Seçili ayın her gününe otomatik eklenir</div>
+                        </div>
+                        <span class="scope-check text-ios-blue font-bold text-lg hidden">✓</span>
+                    </button>
+
+                    <!-- Seçenek 4: 1 Yıl Boyunca (365 Gün) -->
+                    <button type="button" onclick="selectScope('year')" data-scope="year" class="scope-btn w-full flex items-center justify-between p-3 rounded-2xl border border-black/10 dark:border-white/10 bg-ios-bg/50 dark:bg-ios-darkElevated/50 text-left transition">
+                        <div>
+                            <div class="text-sm font-semibold">1 Yıl Boyunca Her Güne Ekle</div>
+                            <div class="text-xs text-ios-gray">Önümüzdeki 365 günün tamamına rutin olarak eklenir</div>
+                        </div>
+                        <span class="scope-check text-ios-blue font-bold text-lg hidden">✓</span>
+                    </button>
+
+                    <!-- Seçenek 5: Her Haftanın Aynı Gününe (Örn: Tüm Pazartesiler) -->
+                    <button type="button" onclick="selectScope('weekly_same_day')" data-scope="weekly_same_day" class="scope-btn w-full flex items-center justify-between p-3 rounded-2xl border border-black/10 dark:border-white/10 bg-ios-bg/50 dark:bg-ios-darkElevated/50 text-left transition">
+                        <div>
+                            <div id="scope-weekday-title" class="text-sm font-semibold">1 Yıl Boyunca Her Pazartesi Ekle</div>
+                            <div class="text-xs text-ios-gray">52 hafta boyunca sadece bu haftanın gününe eklenir</div>
+                        </div>
+                        <span class="scope-check text-ios-blue font-bold text-lg hidden">✓</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Kaydet Butonu -->
+            <button onclick="saveTaskFromModal()" id="save-task-btn" class="w-full py-3.5 rounded-2xl bg-ios-blue active:scale-98 text-white font-bold text-base shadow-md transition">
+                Kaydet ve Uygula
+            </button>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 2: YEDEKLEME & VERİ YÖNETİMİ (JSON İNDİR / YÜKLE)               -->
+    <!-- ===================================================================== -->
+    <div id="backup-modal" class="fixed inset-0 z-50 hidden">
+        <div onclick="closeBackupModal()" class="sheet-backdrop fixed inset-0 bg-black/40 backdrop-blur-xs opacity-0"></div>
+        <div id="backup-sheet" class="sheet-panel fixed inset-x-0 bottom-0 max-w-xl mx-auto bg-white dark:bg-ios-darkCard rounded-t-3xl p-5 shadow-2xl transform translate-y-full">
+            <div class="w-10 h-1.5 bg-gray-300 dark:bg-gray-600 rounded-full mx-auto mb-4"></div>
+            
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-lg font-bold">Veri Yedekleme & Güvenlik</h2>
+                <button onclick="closeBackupModal()" class="text-sm font-semibold text-ios-gray px-2 py-1">Kapat</button>
+            </div>
+
+            <p class="text-xs text-ios-gray leading-relaxed mb-4">
+                Verileriniz telefonunuzun Safari hafızasında (localStorage) otomatik saklanır. Safari geçmişini silerseniz veya telefon değiştirirseniz verilerinizi kaybetmemek için yedek alabilirsiniz.
+            </p>
+
+            <!-- İstatistik Özeti -->
+            <div class="grid grid-cols-2 gap-3 mb-4">
+                <div class="p-3 rounded-2xl bg-ios-bg dark:bg-ios-darkElevated">
+                    <div class="text-xs text-ios-gray">Toplam Görev Kaydı</div>
+                    <div id="stat-total-tasks" class="text-xl font-bold mt-0.5">0</div>
+                </div>
+                <div class="p-3 rounded-2xl bg-ios-bg dark:bg-ios-darkElevated">
+                    <div class="text-xs text-ios-gray">Aktif Rutin Kuralı</div>
+                    <div id="stat-total-rules" class="text-xl font-bold mt-0.5 text-ios-blue">0</div>
+                </div>
+            </div>
+
+            <div class="space-y-2.5">
+                <!-- Yedek İndir -->
+                <button onclick="exportBackupJSON()" class="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-ios-blue text-white font-semibold active:scale-98 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                    <span>Yedek İndir (JSON Dosyası)</span>
+                </button>
+
+                <!-- Yedekten Yükle -->
+                <label class="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-ios-bg dark:bg-ios-darkElevated text-slate-900 dark:text-white font-semibold cursor-pointer active:scale-98 transition">
+                    <svg class="w-5 h-5 text-ios-green" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                    </svg>
+                    <span>Yedekten Geri Yükle</span>
+                    <input type="file" id="import-file-input" accept=".json" onchange="importBackupJSON(event)" class="hidden">
+                </label>
+
+                <!-- Ana Ekrana Ekleme İpucu -->
+                <div class="p-3 rounded-2xl bg-ios-blue/10 text-ios-blue text-xs leading-relaxed mt-2">
+                    <strong>İpucu (iPhone Safari):</strong> Alt ortadaki <strong>Paylaş</strong> simgesine basıp <strong>"Ana Ekrana Ekle"</strong> derseniz tam ekran gerçek bir iOS uygulaması gibi çalışır.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 3: TEKRARLAYAN GÖREV SİLME SEÇENEĞİ (CUSTOM DIALOG)             -->
+    <!-- ===================================================================== -->
+    <div id="delete-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+        <div onclick="closeDeleteModal()" class="fixed inset-0 bg-black/40 backdrop-blur-xs"></div>
+        <div class="relative w-full max-w-sm bg-white dark:bg-ios-darkCard rounded-3xl p-5 shadow-2xl text-center">
+            <h3 class="text-lg font-bold mb-1">Görevi Sil</h3>
+            <p id="delete-modal-desc" class="text-xs text-ios-gray mb-4">Bu görev birden fazla güne eklenmiş bir rutin. Nasıl silmek istersiniz?</p>
+            <div class="space-y-2">
+                <button onclick="confirmDelete('single')" class="w-full py-3 rounded-xl bg-ios-bg dark:bg-ios-darkElevated font-semibold text-sm text-ios-red active:scale-98 transition">
+                    Sadece Bu Günden Sil
+                </button>
+                <button id="delete-all-series-btn" onclick="confirmDelete('series')" class="w-full py-3 rounded-xl bg-ios-red text-white font-semibold text-sm active:scale-98 transition">
+                    Eklendiği Tüm Günlerden Sil
+                </button>
+                <button onclick="closeDeleteModal()" class="w-full py-2.5 rounded-xl text-sm font-semibold text-ios-gray">
+                    Vazgeç
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- BİLDİRİM TOAST MESAJI -->
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2">
+        <div class="bg-slate-900/90 dark:bg-white/95 text-white dark:text-slate-900 text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg backdrop-blur-md">
+            <span id="toast-msg">Kaydedildi</span>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- JAVASCRIPT UYGULAMA MANTIĞI                                          -->
+    <!-- ===================================================================== -->
+    <script>
+        /**
+         * VERİ MİMARİSİ VE PERFORMANS TASARIMI:
+         * 1 Yıl boyunca (365 gün) görev eklendiğinde localStorage'ı şişirmemek ve
+         * anında tepki vermek için hibrit yapı kullanıyoruz:
+         * - `rules`: Tekrarlayan kurallar (ör: "Her gün", "Bu hafta", "Bu ay", "1 yıl", "Her Pazartesi")
+         * - `singleTasks`: Sadece tek bir güne eklenen bağımsız görevler
+         * - `completions`: Tamamlanma durumları -> { "2026-12-14_ruleId": true }
+         * - `exceptions`: Tekrarlayan bir kuralın sadece belirli bir günden silinmesi -> { "2026-12-15_ruleId": true }
+         */
+
+        const STORAGE_KEY = 'rutinim_app_data_v1';
+
+        const DAYS_SHORT = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+        const DAYS_FULL = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+        const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+
+        const CATEGORIES = {
+            genel: { label: 'Genel', dot: 'bg-ios-blue', badge: 'bg-ios-blue/10 text-ios-blue' },
+            onemli: { label: 'Önemli', dot: 'bg-ios-red', badge: 'bg-ios-red/10 text-ios-red' },
+            saglik: { label: 'Sağlık', dot: 'bg-ios-green', badge: 'bg-ios-green/10 text-ios-green' },
+            is: { label: 'İş/Okul', dot: 'bg-ios-orange', badge: 'bg-ios-orange/10 text-ios-orange' }
+        };
+
+        // Uygulama Durumu (State)
+        let appData = {
+            rules: [],         // { id, text, category, scope, startDate, endDate, weekday }
+            singleTasks: [],   // { id, date, text, category }
+            completions: {},   // { "YYYY-MM-DD_taskId": true }
+            exceptions: {},    // { "YYYY-MM-DD_ruleId": true }
+            theme: 'light'
+        };
+
+        let selectedDate = getTodayStr();
+        let viewMode = 'day'; // 'day' | 'week' | 'month' | 'year'
+        let modalCategory = 'genel';
+        let modalScope = 'single';
+        let editingTask = null; // { id, isRule, date }
+        let pendingDelete = null; // { id, isRule, date }
+
+        // Başlangıç
+        window.addEventListener('DOMContentLoaded', () => {
+            loadData();
+            applyTheme(appData.theme);
+            renderAll();
+
+            // Enter tuşuyla görev kaydetme
+            document.getElementById('task-input').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') saveTaskFromModal();
+            });
+        });
+
+        // ==========================================
+        // TARİH YARDIMCI FONKSİYONLARI
+        // ==========================================
+        function getTodayStr() {
+            const now = new Date();
+            return formatDateStr(now);
+        }
+
+        function formatDateStr(date) {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const d = String(date.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function parseDateStr(str) {
+            const [y, m, d] = str.split('-').map(Number);
+            return new Date(y, m - 1, d);
+        }
+
+        function addDays(dateStr, days) {
+            const d = parseDateStr(dateStr);
+            d.setDate(d.getDate() + days);
+            return formatDateStr(d);
+        }
+
+        // Pazartesi=0 ... Pazar=6 indeksini döndürür
+        function getTrWeekdayIndex(dateStr) {
+            const d = parseDateStr(dateStr);
+            const jsDay = d.getDay(); // 0=Pazar, 1=Pzt...
+            return jsDay === 0 ? 6 : jsDay - 1;
+        }
+
+        // Seçili tarihin bulunduğu haftanın Pazartesi gününü bulur
+        function getMondayOfWeek(dateStr) {
+            const idx = getTrWeekdayIndex(dateStr);
+            return addDays(dateStr, -idx);
+        }
+
+        // ==========================================
+        // VERİ KAYDETME VE YÜKLEME (localStorage)
+        // ==========================================
+        function loadData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    appData = { ...appData, ...parsed };
+                } else {
+                    // İlk kez açan kullanıcı için örnek başlangıç verisi (isteğe bağlı silebilir)
+                    const today = getTodayStr();
+                    const monday = getMondayOfWeek(today);
+                    appData.singleTasks = [
+                        { id: 'demo1', date: today, text: 'Günün planını gözden geçir', category: 'genel' },
+                        { id: 'demo2', date: today, text: '2 litre su içmeyi unutma', category: 'saglik' }
+                    ];
+                    saveData();
+                }
+            } catch (err) {
+                console.error('Veri yükleme hatası:', err);
+            }
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+            } catch (err) {
+                showToast('Depolama alanı dolu! Lütfen yedek alın.');
+            }
+        }
+
+        // ==========================================
+        // BELİRLİ BİR GÜNÜN GÖREVLERİNİ HESAPLAMA
+        // ==========================================
+        function getTasksForDate(dateStr) {
+            const list = [];
+            const weekday = getTrWeekdayIndex(dateStr);
+
+            // 1. Tekrarlayan kurallardan bu güne düşenleri bul
+            for (const rule of appData.rules) {
+                if (dateStr >= rule.startDate && dateStr <= rule.endDate) {
+                    // Eğer kullanıcı bu özel günden bu kuralı sildiyse atla
+                    if (appData.exceptions[`${dateStr}_${rule.id}`]) continue;
+
+                    // Eğer "her haftanın aynı günü" kuralıysa gün eşleşmesini kontrol et
+                    if (rule.scope === 'weekly_same_day' && rule.weekday !== weekday) continue;
+
+                    const compKey = `${dateStr}_${rule.id}`;
+                    list.push({
+                        id: rule.id,
+                        text: rule.text,
+                        category: rule.category,
+                        completed: !!appData.completions[compKey],
+                        isRule: true,
+                        scope: rule.scope
+                    });
+                }
+            }
+
+            // 2. Sadece bu güne eklenmiş tekil görevleri bul
+            for (const task of appData.singleTasks) {
+                if (task.date === dateStr) {
+                    const compKey = `${dateStr}_${task.id}`;
+                    list.push({
+                        id: task.id,
+                        text: task.text,
+                        category: task.category,
+                        completed: !!appData.completions[compKey],
+                        isRule: false,
+                        scope: 'single'
+                    });
+                }
+            }
+
+            return list;
+        }
+
+        // ==========================================
+        // ARAYÜZ ÇİZİMİ (RENDER)
+        // ==========================================
+        function renderAll() {
+            renderHeader();
+            renderWeekStrip();
+            renderContent();
+        }
+
+        function renderHeader() {
+            const today = getTodayStr();
+            const d = parseDateStr(selectedDate);
+            const dayName = DAYS_FULL[getTrWeekdayIndex(selectedDate)];
+            const monthName = MONTHS_TR[d.getMonth()];
+
+            document.getElementById('header-subtitle').textContent = 
+                selectedDate === today ? `BUGÜN • ${dayName.toUpperCase()}` : `${d.getFullYear()} • ${dayName.toUpperCase()}`;
+            
+            document.getElementById('header-title').textContent = `${d.getDate()} ${monthName}`;
+            document.getElementById('period-label').textContent = `${monthName} ${d.getFullYear()}`;
+
+            // Bugün değilse "Bugün" butonunu göster
+            const todayBtn = document.getElementById('today-btn');
+            if (selectedDate !== today) {
+                todayBtn.classList.remove('hidden');
+            } else {
+                todayBtn.classList.add('hidden');
+            }
+        }
+
+        function renderWeekStrip() {
+            const strip = document.getElementById('week-strip');
+            const monday = getMondayOfWeek(selectedDate);
+            const today = getTodayStr();
+            let html = '';
+
+            for (let i = 0; i < 7; i++) {
+                const currDateStr = addDays(monday, i);
+                const d = parseDateStr(currDateStr);
+                const isSelected = currDateStr === selectedDate;
+                const isToday = currDateStr === today;
+                const tasks = getTasksForDate(currDateStr);
+                const hasTasks = tasks.length > 0;
+                const allDone = hasTasks && tasks.every(t => t.completed);
+
+                let btnClass = 'flex flex-col items-center py-2 rounded-xl transition-all active:scale-90 ';
+                if (isSelected) {
+                    btnClass += 'bg-ios-blue text-white shadow-md shadow-ios-blue/25';
+                } else if (isToday) {
+                    btnClass += 'bg-ios-blue/10 text-ios-blue font-bold';
+                } else {
+                    btnClass += 'hover:bg-black/5 dark:hover:bg-white/5 text-slate-700 dark:text-slate-300';
+                }
+
+                // Görev noktası rengi
+                let dotHtml = '<span class="w-1.5 h-1.5 rounded-full mt-1 opacity-0"></span>';
+                if (hasTasks) {
+                    const dotColor = isSelected ? 'bg-white' : (allDone ? 'bg-ios-green' : 'bg-ios-blue');
+                    dotHtml = `<span class="w-1.5 h-1.5 rounded-full mt-1 ${dotColor}"></span>`;
+                }
+
+                html += `
+                    <button onclick="selectDate('${currDateStr}')" class="${btnClass}">
+                        <span class="text-[11px] font-medium opacity-80">${DAYS_SHORT[i]}</span>
+                        <span class="text-sm font-bold mt-0.5">${d.getDate()}</span>
+                        ${dotHtml}
+                    </button>
+                `;
+            }
+
+            strip.innerHTML = html;
+        }
+
+        function renderContent() {
+            const area = document.getElementById('content-area');
+            const navContainer = document.getElementById('navigator-container');
+
+            if (viewMode === 'day') {
+                navContainer.classList.remove('hidden');
+                renderDayView(area);
+            } else if (viewMode === 'week') {
+                navContainer.classList.remove('hidden');
+                renderWeekView(area);
+            } else if (viewMode === 'month') {
+                navContainer.classList.remove('hidden');
+                renderMonthView(area);
+            } else if (viewMode === 'year') {
+                navContainer.classList.add('hidden');
+                renderYearView(area);
+            }
+        }
+
+        // 1. GÜNLÜK GÖRÜNÜM
+        function renderDayView(container) {
+            const tasks = getTasksForDate(selectedDate);
+            const completedCount = tasks.filter(t => t.completed).length;
+            updateProgressCard('Günlük İlerleme', completedCount, tasks.length);
+
+            if (tasks.length === 0) {
+                const dayName = DAYS_FULL[getTrWeekdayIndex(selectedDate)];
+                container.innerHTML = `
+                    <div class="bg-white dark:bg-ios-darkCard rounded-2xl p-8 text-center border border-black/5 dark:border-white/5">
+                        <div class="w-12 h-12 rounded-2xl bg-ios-blue/10 text-ios-blue flex items-center justify-center mx-auto mb-3 text-xl">✨</div>
+                        <h3 class="text-base font-bold mb-1">${dayName} Günü Boş</h3>
+                        <p class="text-xs text-ios-gray mb-4">Aşağıdaki "+ Yeni Madde Ekle" butonuna basarak bu güne veya tüm yıl boyunca her güne madde ekleyebilirsiniz.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            let html = '<div class="bg-white dark:bg-ios-darkCard rounded-2xl divide-y divide-black/5 dark:divide-white/5 shadow-sm border border-black/5 dark:border-white/5 overflow-hidden">';
+            for (const task of tasks) {
+                html += renderTaskRow(task, selectedDate);
+            }
+            html += '</div>';
+            container.innerHTML = html;
+        }
+
+        // 2. HAFTALIK GÖRÜNÜM (Pzt - Paz tüm günler alt alta)
+        function renderWeekView(container) {
+            const monday = getMondayOfWeek(selectedDate);
+            let totalTasks = 0;
+            let totalCompleted = 0;
+            let html = '';
+
+            for (let i = 0; i < 7; i++) {
+                const dateStr = addDays(monday, i);
+                const d = parseDateStr(dateStr);
+                const tasks = getTasksForDate(dateStr);
+                const done = tasks.filter(t => t.completed).length;
+                totalTasks += tasks.length;
+                totalCompleted += done;
+
+                const isToday = dateStr === getTodayStr();
+
+                html += `
+                    <div class="bg-white dark:bg-ios-darkCard rounded-2xl p-3.5 shadow-sm border border-black/5 dark:border-white/5">
+                        <div class="flex items-center justify-between mb-2">
+                            <button onclick="selectDateAndDayView('${dateStr}')" class="flex items-center gap-2 text-left">
+                                <span class="text-sm font-bold ${isToday ? 'text-ios-blue' : ''}">${DAYS_FULL[i]}</span>
+                                <span class="text-xs text-ios-gray">${d.getDate()} ${MONTHS_TR[d.getMonth()]}</span>
+                                ${isToday ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-ios-blue/10 text-ios-blue">Bugün</span>' : ''}
+                            </button>
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-semibold text-ios-gray">${done}/${tasks.length}</span>
+                                <button onclick="quickAddForDate('${dateStr}')" class="w-7 h-7 rounded-full bg-ios-blue/10 text-ios-blue flex items-center justify-center text-sm font-bold active:scale-90 transition">+</button>
+                            </div>
+                        </div>
+                        ${tasks.length === 0 
+                            ? '<p class="text-xs text-ios-gray/70 py-1">Görev yok</p>' 
+                            : `<div class="divide-y divide-black/5 dark:divide-white/5">${tasks.map(t => renderTaskRow(t, dateStr, true)).join('')}</div>`
+                        }
+                    </div>
+                `;
+            }
+
+            updateProgressCard('Haftalık İlerleme', totalCompleted, totalTasks);
+            container.innerHTML = html;
+        }
+
+        // 3. AYLIK GÖRÜNÜM (Takvim Isı Haritası + Seçili Ay Özeti)
+        function renderMonthView(container) {
+            const d = parseDateStr(selectedDate);
+            const year = d.getFullYear();
+            const month = d.getMonth();
+            const firstDay = new Date(year, month, 1);
+            const lastDay = new Date(year, month + 1, 0);
+            const daysInMonth = lastDay.getDate();
+            const startWeekday = getTrWeekdayIndex(formatDateStr(firstDay));
+
+            let monthTotal = 0;
+            let monthCompleted = 0;
+
+            let gridHtml = `
+                <div class="bg-white dark:bg-ios-darkCard rounded-2xl p-4 shadow-sm border border-black/5 dark:border-white/5">
+                    <div class="grid grid-cols-7 text-center text-[11px] font-semibold text-ios-gray mb-2">
+                        ${DAYS_SHORT.map(day => `<div>${day}</div>`).join('')}
+                    </div>
+                    <div class="grid grid-cols-7 gap-1.5">
+            `;
+
+            for (let empty = 0; empty < startWeekday; empty++) {
+                gridHtml += `<div></div>`;
+            }
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateStr = formatDateStr(new Date(year, month, day));
+                const tasks = getTasksForDate(dateStr);
+                const done = tasks.filter(t => t.completed).length;
+                monthTotal += tasks.length;
+                monthCompleted += done;
+
+                const isSelected = dateStr === selectedDate;
+                let bgClass = 'bg-ios-bg/70 dark:bg-ios-darkElevated/60 text-slate-700 dark:text-slate-300';
+                if (tasks.length > 0) {
+                    if (done === tasks.length) bgClass = 'bg-ios-green/20 text-ios-green font-bold border border-ios-green/30';
+                    else if (done > 0) bgClass = 'bg-ios-blue/15 text-ios-blue font-bold';
+                    else bgClass = 'bg-ios-orange/15 text-ios-orange font-semibold';
+                }
+                if (isSelected) bgClass += ' ring-2 ring-ios-blue';
+
+                gridHtml += `
+                    <button onclick="selectDateAndDayView('${dateStr}')" class="aspect-square rounded-xl flex flex-col items-center justify-center text-xs transition active:scale-90 ${bgClass}">
+                        <span>${day}</span>
+                        ${tasks.length > 0 ? `<span class="text-[9px] opacity-80">${done}/${tasks.length}</span>` : ''}
+                    </button>
+                `;
+            }
+
+            gridHtml += `</div>
+                <div class="flex items-center justify-center gap-4 mt-4 pt-3 border-t border-black/5 dark:border-white/5 text-[11px] text-ios-gray">
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-ios-green/30"></span> Tamamlandı</span>
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-ios-blue/25"></span> Devam Ediyor</span>
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-ios-orange/25"></span> Bekliyor</span>
+                </div>
+            </div>`;
+
+            updateProgressCard(`${MONTHS_TR[month]} Ayı İlerlemesi`, monthCompleted, monthTotal);
+            container.innerHTML = gridHtml;
+        }
+
+        // 4. 1 YILLIK GÖRÜNÜM (12 Ayın Özeti & Aktif Yıllık Rutinler)
+        function renderYearView(container) {
+            const year = parseDateStr(selectedDate).getFullYear();
+            let yearTotal = 0;
+            let yearCompleted = 0;
+
+            let monthsHtml = `<div class="grid grid-cols-3 gap-2.5">`;
+
+            for (let m = 0; m < 12; m++) {
+                const daysInMonth = new Date(year, m + 1, 0).getDate();
+                let mTotal = 0;
+                let mDone = 0;
+
+                for (let d = 1; d <= daysInMonth; d++) {
+                    const dateStr = formatDateStr(new Date(year, m, d));
+                    const tasks = getTasksForDate(dateStr);
+                    mTotal += tasks.length;
+                    mDone += tasks.filter(t => t.completed).length;
+                }
+
+                yearTotal += mTotal;
+                yearCompleted += mDone;
+                const pct = mTotal === 0 ? 0 : Math.round((mDone / mTotal) * 100);
+
+                monthsHtml += `
+                    <button onclick="jumpToMonth(${year}, ${m})" class="bg-white dark:bg-ios-darkCard p-3 rounded-2xl text-left shadow-sm border border-black/5 dark:border-white/5 active:scale-95 transition">
+                        <div class="text-sm font-bold mb-1">${MONTHS_TR[m]}</div>
+                        <div class="text-xs text-ios-gray mb-2">${mDone}/${mTotal} görev</div>
+                        <div class="w-full h-1.5 bg-black/5 dark:bg-white/10 rounded-full overflow-hidden">
+                            <div class="h-full bg-ios-blue rounded-full" style="width: ${pct}%"></div>
+                        </div>
+                    </button>
+                `;
+            }
+            monthsHtml += `</div>`;
+
+            // Aktif tekrarlayan kurallar listesi
+            let rulesHtml = `
+                <div class="bg-white dark:bg-ios-darkCard rounded-2xl p-4 shadow-sm border border-black/5 dark:border-white/5 mt-3">
+                    <h3 class="text-sm font-bold mb-2">Aktif Tekrarlayan Rutinler (${appData.rules.length})</h3>
+                    ${appData.rules.length === 0 
+                        ? '<p class="text-xs text-ios-gray">Henüz 1 yıllık veya aylık toplu rutin eklemediniz.</p>'
+                        : `<div class="divide-y divide-black/5 dark:divide-white/5">
+                            ${appData.rules.map(r => `
+                                <div class="py-2.5 flex items-center justify-between gap-2">
+                                    <div>
+                                        <div class="text-sm font-medium">${escapeHtml(r.text)}</div>
+                                        <div class="text-[11px] text-ios-gray">${getScopeLabel(r)} • ${r.startDate} → ${r.endDate}</div>
+                                    </div>
+                                    <button onclick="deleteRuleCompletely('${r.id}')" class="text-xs font-semibold text-ios-red px-2.5 py-1.5 rounded-lg bg-ios-red/10 active:scale-90">Sil</button>
+                                </div>
+                            `).join('')}
+                        </div>`
+                    }
+                </div>
+            `;
+
+            updateProgressCard(`${year} Yılı Genel İlerleme`, yearCompleted, yearTotal);
+            container.innerHTML = monthsHtml + rulesHtml;
+        }
+
+        // Tek Bir Görev Satırı HTML'i
+        function renderTaskRow(task, dateStr, compact = false) {
+            const cat = CATEGORIES[task.category] || CATEGORIES.genel;
+            const py = compact ? 'py-2' : 'py-3.5 px-4';
+
+            return `
+                <div class="flex items-center justify-between gap-3 ${py} group">
+                    <!-- Onay Kutusu ve Metin -->
+                    <button onclick="toggleTask('${dateStr}', '${task.id}')" class="flex items-center gap-3 flex-1 text-left min-w-0">
+                        <div class="ios-checkbox w-6 h-6 rounded-full flex items-center justify-center shrink-0 border-2 ${task.completed ? 'bg-ios-green border-ios-green text-white' : 'border-gray-300 dark:border-gray-600'}">
+                            ${task.completed ? '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <p class="task-text text-[15px] font-medium truncate ${task.completed ? 'line-through text-ios-gray opacity-60' : ''}">
+                                ${escapeHtml(task.text)}
+                            </p>
+                            <div class="flex items-center gap-1.5 mt-0.5">
+                                <span class="text-[10px] font-semibold px-1.5 py-0.2 rounded ${cat.badge}">${cat.label}</span>
+                                ${task.isRule ? '<span class="text-[10px] text-ios-gray flex items-center gap-0.5">↻ Rutin</span>' : ''}
+                            </div>
+                        </div>
+                    </button>
+
+                    <!-- Düzenle ve Sil Butonları -->
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button onclick="openEditModal('${dateStr}', '${task.id}', ${task.isRule})" aria-label="Düzenle" class="p-2 text-ios-gray hover:text-ios-blue active:scale-90 transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
+                            </svg>
+                        </button>
+                        <button onclick="askDeleteTask('${dateStr}', '${task.id}', ${task.isRule})" aria-label="Sil" class="p-2 text-ios-gray hover:text-ios-red active:scale-90 transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function updateProgressCard(title, done, total) {
+            const pct = total === 0 ? 0 : Math.round((done / total) * 100);
+            document.getElementById('progress-title').textContent = title;
+            document.getElementById('progress-count').textContent = `${done} / ${total} görev tamamlandı`;
+            document.getElementById('progress-percent').textContent = `%${pct}`;
+            
+            const bar = document.getElementById('progress-bar');
+            bar.style.width = `${pct}%`;
+            bar.className = `h-full rounded-full transition-all duration-500 ease-out ${pct === 100 && total > 0 ? 'bg-ios-green' : 'bg-ios-blue'}`;
+        }
+
+        // ==========================================
+        // GÖREV İŞLEMLERİ (TAMAMLAMA, EKLEME, SİLME)
+        // ==========================================
+        function toggleTask(dateStr, taskId) {
+            const key = `${dateStr}_${taskId}`;
+            if (appData.completions[key]) {
+                delete appData.completions[key];
+            } else {
+                appData.completions[key] = true;
+                // Hafif titreşim desteği (destekleyen cihazlarda)
+                if (navigator.vibrate) navigator.vibrate(15);
+            }
+            saveData();
+            renderAll();
+        }
+
+        function openAddModal() {
+            editingTask = null;
+            const d = parseDateStr(selectedDate);
+            const dayName = DAYS_FULL[getTrWeekdayIndex(selectedDate)];
+            const monthName = MONTHS_TR[d.getMonth()];
+
+            document.getElementById('modal-title').textContent = 'Yeni Madde Ekle';
+            document.getElementById('task-input').value = '';
+            document.getElementById('recurrence-section').classList.remove('hidden');
+            document.getElementById('save-task-btn').textContent = 'Kaydet ve Uygula';
+
+            // Dinamik etiketleri güncelle
+            document.getElementById('scope-single-title').textContent = `Sadece Seçili Güne Ekle (${d.getDate()} ${monthName})`;
+            document.getElementById('scope-month-title').textContent = `Tüm ${monthName} Ayına Ekle`;
+            document.getElementById('scope-weekday-title').textContent = `1 Yıl Boyunca Her ${dayName} Ekle`;
+
+            selectCategory('genel');
+            selectScope('single');
+            showSheet('add-modal', 'add-sheet');
+            setTimeout(() => document.getElementById('task-input').focus(), 250);
+        }
+
+        function quickAddForDate(dateStr) {
+            selectedDate = dateStr;
+            renderHeader();
+            renderWeekStrip();
+            openAddModal();
+        }
+
+        function openEditModal(dateStr, taskId, isRule) {
+            editingTask = { id: taskId, isRule, date: dateStr };
+            let taskObj = isRule 
+                ? appData.rules.find(r => r.id === taskId) 
+                : appData.singleTasks.find(t => t.id === taskId);
+
+            if (!taskObj) return;
+
+            document.getElementById('modal-title').textContent = 'Görevi Düzenle';
+            document.getElementById('task-input').value = taskObj.text;
+            document.getElementById('recurrence-section').classList.add('hidden');
+            document.getElementById('save-task-btn').textContent = 'Değişiklikleri Kaydet';
+
+            selectCategory(taskObj.category || 'genel');
+            showSheet('add-modal', 'add-sheet');
+        }
+
+        function saveTaskFromModal() {
+            const text = document.getElementById('task-input').value.trim();
+            if (!text) {
+                showToast('Lütfen bir madde yazın');
+                return;
+            }
+
+            // Düzenleme Modu
+            if (editingTask) {
+                if (editingTask.isRule) {
+                    const rule = appData.rules.find(r => r.id === editingTask.id);
+                    if (rule) {
+                        rule.text = text;
+                        rule.category = modalCategory;
+                    }
+                } else {
+                    const task = appData.singleTasks.find(t => t.id === editingTask.id);
+                    if (task) {
+                        task.text = text;
+                        task.category = modalCategory;
+                    }
+                }
+                saveData();
+                closeAddModal();
+                renderAll();
+                showToast('Görev güncellendi');
+                return;
+            }
+
+            // Yeni Görev / Rutin Ekleme Modu
+            const id = 'id_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+            const d = parseDateStr(selectedDate);
+
+            if (modalScope === 'single') {
+                appData.singleTasks.push({
+                    id,
+                    date: selectedDate,
+                    text,
+                    category: modalCategory
+                });
+                showToast('Seçili güne eklendi');
+            } else {
+                let startDate = selectedDate;
+                let endDate = selectedDate;
+                const weekday = getTrWeekdayIndex(selectedDate);
+
+                if (modalScope === 'week') {
+                    startDate = getMondayOfWeek(selectedDate);
+                    endDate = addDays(startDate, 6);
+                    showToast('Haftanın tüm günlerine (7 gün) eklendi');
+                } else if (modalScope === 'month') {
+                    const y = d.getFullYear();
+                    const m = d.getMonth();
+                    startDate = formatDateStr(new Date(y, m, 1));
+                    endDate = formatDateStr(new Date(y, m + 1, 0));
+                    showToast(`${MONTHS_TR[m]} ayının tüm günlerine eklendi`);
+                } else if (modalScope === 'year') {
+                    startDate = selectedDate;
+                    endDate = addDays(selectedDate, 364);
+                    showToast('1 yıl boyunca (365 gün) tüm günlere eklendi');
+                } else if (modalScope === 'weekly_same_day') {
+                    startDate = selectedDate;
+                    endDate = addDays(selectedDate, 364);
+                    showToast(`1 yıl boyunca her ${DAYS_FULL[weekday]} gününe eklendi`);
+                }
+
+                appData.rules.push({
+                    id,
+                    text,
+                    category: modalCategory,
+                    scope: modalScope,
+                    startDate,
+                    endDate,
+                    weekday
+                });
+            }
+
+            saveData();
+            closeAddModal();
+            renderAll();
+        }
+
+        // Silme İşlemi
+        function askDeleteTask(dateStr, taskId, isRule) {
+            pendingDelete = { date: dateStr, id: taskId, isRule };
+            if (!isRule) {
+                // Tekil görevse direkt sil
+                appData.singleTasks = appData.singleTasks.filter(t => t.id !== taskId);
+                delete appData.completions[`${dateStr}_${taskId}`];
+                saveData();
+                renderAll();
+                showToast('Madde silindi');
+            } else {
+                // Tekrarlayan rutinse kullanıcıya sor
+                document.getElementById('delete-modal').classList.remove('hidden');
+            }
+        }
+
+        function confirmDelete(mode) {
+            if (!pendingDelete) return;
+            const { date, id } = pendingDelete;
+
+            if (mode === 'single') {
+                appData.exceptions[`${date}_${id}`] = true;
+                showToast('Sadece bu günden kaldırıldı');
+            } else if (mode === 'series') {
+                appData.rules = appData.rules.filter(r => r.id !== id);
+                showToast('Tüm seriden silindi');
+            }
+
+            saveData();
+            closeDeleteModal();
+            renderAll();
+        }
+
+        function deleteRuleCompletely(ruleId) {
+            appData.rules = appData.rules.filter(r => r.id !== ruleId);
+            saveData();
+            renderAll();
+            showToast('Rutin serisi silindi');
+        }
+
+        function closeDeleteModal() {
+            document.getElementById('delete-modal').classList.add('hidden');
+            pendingDelete = null;
+        }
+
+        // ==========================================
+        // NAVİGASYON VE GÖRÜNÜM GEÇİŞLERİ
+        // ==========================================
+        function setViewMode(mode) {
+            viewMode = mode;
+            ['day', 'week', 'month', 'year'].forEach(tab => {
+                const el = document.getElementById(`tab-${tab}`);
+                if (tab === mode) {
+                    el.className = 'py-1.5 rounded-lg transition-all duration-200 bg-white dark:bg-ios-darkElevated shadow-sm text-slate-900 dark:text-white';
+                } else {
+                    el.className = 'py-1.5 rounded-lg transition-all duration-200 text-ios-gray';
+                }
+            });
+            renderContent();
+        }
+
+        function selectDate(dateStr) {
+            selectedDate = dateStr;
+            renderAll();
+        }
+
+        function selectDateAndDayView(dateStr) {
+            selectedDate = dateStr;
+            setViewMode('day');
+            renderAll();
+        }
+
+        function jumpToMonth(year, month) {
+            selectedDate = formatDateStr(new Date(year, month, 1));
+            setViewMode('month');
+            renderAll();
+        }
+
+        function goToToday() {
+            selectedDate = getTodayStr();
+            renderAll();
+        }
+
+        function shiftPeriod(dir) {
+            if (viewMode === 'month') {
+                const d = parseDateStr(selectedDate);
+                selectedDate = formatDateStr(new Date(d.getFullYear(), d.getMonth() + dir, 1));
+            } else {
+                selectedDate = addDays(selectedDate, dir * 7);
+            }
+            renderAll();
+        }
+
+        // ==========================================
+        // MODAL UI SEÇİMLERİ & ANİMASYONLARI
+        // ==========================================
+        function selectCategory(cat) {
+            modalCategory = cat;
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                if (btn.dataset.cat === cat) {
+                    btn.className = 'cat-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-ios-blue text-white flex items-center gap-1.5 shrink-0 transition';
+                } else {
+                    btn.className = 'cat-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-ios-bg dark:bg-ios-darkElevated text-slate-700 dark:text-slate-300 flex items-center gap-1.5 shrink-0 transition';
+                }
+            });
+        }
+
+        function selectScope(scope) {
+            modalScope = scope;
+            document.querySelectorAll('.scope-btn').forEach(btn => {
+                const check = btn.querySelector('.scope-check');
+                if (btn.dataset.scope === scope) {
+                    btn.className = 'scope-btn w-full flex items-center justify-between p-3 rounded-2xl border-2 border-ios-blue bg-ios-blue/5 text-left transition';
+                    check.classList.remove('hidden');
+                } else {
+                    btn.className = 'scope-btn w-full flex items-center justify-between p-3 rounded-2xl border border-black/10 dark:border-white/10 bg-ios-bg/50 dark:bg-ios-darkElevated/50 text-left transition';
+                    check.classList.add('hidden');
+                }
+            });
+        }
+
+        function showSheet(modalId, sheetId) {
+            const modal = document.getElementById(modalId);
+            const backdrop = modal.querySelector('.sheet-backdrop');
+            const sheet = document.getElementById(sheetId);
+
+            modal.classList.remove('hidden');
+            requestAnimationFrame(() => {
+                backdrop.classList.remove('opacity-0');
+                sheet.classList.remove('translate-y-full');
+            });
+        }
+
+        function hideSheet(modalId, sheetId) {
+            const modal = document.getElementById(modalId);
+            const backdrop = modal.querySelector('.sheet-backdrop');
+            const sheet = document.getElementById(sheetId);
+
+            backdrop.classList.add('opacity-0');
+            sheet.classList.add('translate-y-full');
+            setTimeout(() => modal.classList.add('hidden'), 300);
+        }
+
+        function closeAddModal() {
+            hideSheet('add-modal', 'add-sheet');
+        }
+
+        // ==========================================
+        // YEDEKLEME (JSON EXPORT / IMPORT) & TEMA
+        // ==========================================
+        function openBackupModal() {
+            document.getElementById('stat-total-tasks').textContent = appData.singleTasks.length;
+            document.getElementById('stat-total-rules').textContent = appData.rules.length;
+            showSheet('backup-modal', 'backup-sheet');
+        }
+
+        function closeBackupModal() {
+            hideSheet('backup-modal', 'backup-sheet');
+        }
+
+        function exportBackupJSON() {
+            const dataStr = JSON.stringify(appData, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `rutinim-yedek-${getTodayStr()}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Yedek dosyası indirildi');
+        }
+
+        function importBackupJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (imported && Array.isArray(imported.rules) && Array.isArray(imported.singleTasks)) {
+                        appData = {
+                            rules: imported.rules || [],
+                            singleTasks: imported.singleTasks || [],
+                            completions: imported.completions || {},
+                            exceptions: imported.exceptions || {},
+                            theme: imported.theme || appData.theme
+                        };
+                        saveData();
+                        applyTheme(appData.theme);
+                        renderAll();
+                        closeBackupModal();
+                        showToast('Yedek başarıyla geri yüklendi!');
+                    } else {
+                        showToast('Geçersiz yedek dosyası formatı');
+                    }
+                } catch (err) {
+                    showToast('Dosya okunamadı');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function toggleTheme() {
+            appData.theme = appData.theme === 'dark' ? 'light' : 'dark';
+            applyTheme(appData.theme);
+            saveData();
+        }
+
+        function applyTheme(theme) {
+            const html = document.documentElement;
+            const icon = document.getElementById('theme-icon');
+            const meta = document.getElementById('theme-color-meta');
+
+            if (theme === 'dark') {
+                html.classList.add('dark');
+                icon.textContent = '☀️';
+                meta.setAttribute('content', '#000000');
+            } else {
+                html.classList.remove('dark');
+                icon.textContent = '🌙';
+                meta.setAttribute('content', '#F2F2F7');
+            }
+        }
+
+        // ==========================================
+        // YARDIMCI FONKSİYONLAR
+        // ==========================================
+        function getScopeLabel(rule) {
+            switch (rule.scope) {
+                case 'week': return 'Haftalık Rutin';
+                case 'month': return 'Aylık Rutin';
+                case 'year': return '1 Yıllık Her Gün';
+                case 'weekly_same_day': return `Her ${DAYS_FULL[rule.weekday]}`;
+                default: return 'Tekrarlayan';
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = msg;
+            toast.classList.remove('opacity-0', '-translate-y-2');
+            
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', '-translate-y-2');
+            }, 2400);
+        }
+    </script>
+</body>
+</html>
